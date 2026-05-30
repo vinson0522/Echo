@@ -15,8 +15,8 @@ import { ConfigService } from '../config'
 import { chatService, type Message } from '../chatService'
 import { callAi } from './aiClient'
 import { memoryService, type AiModelConfig } from './memoryService'
-import { CRITIC_SYSTEM_PROMPT, buildReplySystemPrompt } from './prompts'
-import { parseCandidates, parseCriticResult } from './parsers'
+import { CRITIC_SYSTEM_PROMPT, REFINE_SYSTEM_PROMPT, buildReplySystemPrompt } from './prompts'
+import { parseCandidates, parseCriticResult, parsePeerRead } from './parsers'
 import { renderMemoryCardForPrompt, isMemoryCardEmpty } from './memoryCard'
 import { retrieveRelevant } from './retrieval'
 import {
@@ -47,6 +47,8 @@ export interface GenerateReplyResult {
   success: boolean
   message: string
   candidates?: ReplyCandidate[]
+  /** 对方潜台词解读（读心，可选） */
+  peerRead?: string
   contextCount?: number
   relevantCount?: number
   mode?: ReplyMode
@@ -56,6 +58,8 @@ export interface GenerateReplyResult {
   cacheHitRate?: number
   promptTokens?: number
   completionTokens?: number
+  /** 最佳发送时机建议（本地推算，可选） */
+  bestTimeHint?: string
   relationship?: {
     stage: string
     temperature: number
@@ -313,6 +317,7 @@ class ReplyService {
       })
       const candidates = parseCandidates(content)
       if (candidates.length === 0) return { success: false, message: '模型未返回有效回复' }
+      const peerRead = parsePeerRead(content)
 
       // critic 自评精修：对候选打分、择优置顶、轻润色（可关闭）
       let extraPromptTokens = 0
@@ -330,6 +335,7 @@ class ReplyService {
         success: true,
         message: '生成成功',
         candidates,
+        peerRead,
         contextCount: contextMessages.length,
         relevantCount: relevant.length,
         mode,
@@ -339,6 +345,7 @@ class ReplyService {
         cacheHitRate,
         promptTokens: usage.promptTokens + extraPromptTokens,
         completionTokens: usage.completionTokens,
+        bestTimeHint: relationship.bestTimeHint,
         relationship: {
           stage: relationship.stage,
           temperature: relationship.temperature,
@@ -357,8 +364,81 @@ class ReplyService {
     }
   }
 
-  private getContactNotes(sessionId: string): string[] {
-    const all = this.config.get('contactReplyNotes') as Record<string, Array<{ text: string }>> | undefined
+  /**
+   * 一键风格微调：对选中的那条做定向改写（更短/更走心/更撩/加个梗等），
+   * 不重新生成多候选，省 token、快。返回单条改写文本。
+   */
+  async refineReply(params: {
+    sessionId?: string
+    baseText?: string
+    instruction?: string
+  }): Promise<{ success: boolean; reply?: string; message?: string }> {
+    const ai = this.getAiConfig()
+    if (!ai.apiBaseUrl || !ai.apiKey) {
+      return { success: false, message: '请先在设置中填写通用 AI 模型配置（API 地址和 Key）' }
+    }
+    const sessionId = String(params?.sessionId || '').trim()
+    const baseText = String(params?.baseText || '').trim()
+    const instruction = String(params?.instruction || '').trim()
+    if (!baseText) return { success: false, message: '缺少待改写的内容' }
+    if (!instruction) return { success: false, message: '缺少改写要求' }
+
+    // 取一小段最近上下文，帮助改写贴合语境（失败不致命）
+    let ctxTail = ''
+    let peerDisplayName = ''
+    try {
+      if (sessionId) {
+        peerDisplayName = await this.resolveDisplayName(sessionId)
+        const r = await chatService.getLatestMessages(sessionId, 12)
+        if (r.success && Array.isArray(r.messages) && r.messages.length > 0) {
+          const voiceResolver = (m: Message): string | undefined => {
+            if (m.localType !== 34) return undefined
+            try {
+              return chatService.getCachedTranscript(sessionId, String(m.localId), Number(m.createTime) || undefined)
+            } catch {
+              return undefined
+            }
+          }
+          ctxTail = buildTranscript(r.messages, peerDisplayName || '对方', true, voiceResolver)
+        }
+      }
+    } catch {
+      /* 上下文可选 */
+    }
+
+    const userParts: string[] = []
+    if (ctxTail) {
+      userParts.push(`聊天背景（最近片段，"我"=我本人${peerDisplayName ? `，"${peerDisplayName}"=对方` : ''}）：\n${ctxTail}`)
+    }
+    userParts.push(`我准备发的这条：「${baseText}」`)
+    userParts.push(`改写要求：${instruction}`)
+    userParts.push('请直接给出改写后的这一条消息正文。')
+
+    try {
+      const { content } = await callAi({
+        ...ai,
+        messages: [
+          { role: 'system', content: REFINE_SYSTEM_PROMPT },
+          { role: 'user', content: userParts.join('\n\n') }
+        ],
+        timeoutMs: 30_000,
+        maxTokens: Math.min(ai.maxTokens, 300),
+        temperature: 0.85
+      })
+      const reply = String(content || '')
+        .trim()
+        .replace(/^```[a-z]*\n?/i, '')
+        .replace(/```$/i, '')
+        .replace(/^["'「『]+|["'」』]+$/g, '')
+        .trim()
+      if (!reply) return { success: false, message: '改写失败，请重试' }
+      return { success: true, reply }
+    } catch (e) {
+      return { success: false, message: `改写失败：${(e as Error).message}` }
+    }
+  }
+
+  private getContactNotes(sessionId: string): string[] {    const all = this.config.get('contactReplyNotes') as Record<string, Array<{ text: string }>> | undefined
     const list = all && typeof all === 'object' ? all[sessionId] : undefined
     if (!Array.isArray(list)) return []
     return list.map((n) => String(n?.text || '').trim()).filter(Boolean)

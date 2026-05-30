@@ -603,6 +603,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     }) => ipcRenderer.invoke('insight:generateReply', payload),
     prewarmReply: (payload: { sessionId?: string; peerDisplayName?: string }) =>
       ipcRenderer.invoke('insight:prewarmReply', payload),
+    refineReply: (payload: { sessionId?: string; baseText?: string; instruction?: string }) =>
+      ipcRenderer.invoke('insight:refineReply', payload),
     getConversationStatus: (sessionId: string) => ipcRenderer.invoke('insight:getConversationStatus', sessionId),
     getProfile: (sessionId: string) => ipcRenderer.invoke('insight:getProfile', sessionId),
     rebuildProfile: (payload: { sessionId: string; peerDisplayName?: string }) =>

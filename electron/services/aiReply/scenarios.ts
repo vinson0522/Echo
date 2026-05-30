@@ -63,7 +63,7 @@ const DATING: ScenarioDef = {
 每条都要像真人随手发的，彼此明显不同。
 
 先输出 <analysis>...</analysis>，紧接着输出一个 JSON 对象（不要 Markdown、不要代码块标记）：
-{"candidates":[{"style":"稳妥","reply":"...","reasoning":"一句话说这条的思路"},{"style":"幽默","reply":"...","reasoning":"..."},{"style":"进攻","reply":"...","reasoning":"..."}]}`,
+{"peerRead":"用一两句大白话点破对方这条话的真实意图/情绪/潜台词，像懂行的朋友提醒我","candidates":[{"style":"稳妥","reply":"...","reasoning":"一句话说这条的思路"},{"style":"幽默","reply":"...","reasoning":"..."},{"style":"进攻","reply":"...","reasoning":"..."}]}`,
   memoryExtractIntro: '你是关系记忆分析助手。任务：阅读"我"和某联系人的聊天记录，提炼出对**未来沟通有用**的信息，填进一张结构化记忆卡。',
   sectionTitles: {
     persona: '对方画像',
@@ -113,7 +113,7 @@ const SALES: ScenarioDef = {
 每条都像真人销售随手发的，彼此明显不同。
 
 先输出 <analysis>...</analysis>，紧接着输出一个 JSON 对象（不要 Markdown、不要代码块标记）：
-{"candidates":[{"style":"稳健","reply":"...","reasoning":"一句话说这条的思路"},{"style":"价值","reply":"...","reasoning":"..."},{"style":"推进","reply":"...","reasoning":"..."}]}`,
+{"peerRead":"用一两句大白话点破客户这条话的真实意图/顾虑/潜台词，像金牌销售教练提醒我","candidates":[{"style":"稳健","reply":"...","reasoning":"一句话说这条的思路"},{"style":"价值","reply":"...","reasoning":"..."},{"style":"推进","reply":"...","reasoning":"..."}]}`,
   memoryExtractIntro: '你是销售客户记忆分析助手。任务：阅读"我"（销售）和某客户的聊天记录，提炼出对**推进成交有用**的信息，填进一张结构化客户记忆卡。',
   sectionTitles: {
     persona: '客户画像',

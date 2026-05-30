@@ -43,6 +43,8 @@ export interface RelationshipState {
     avgMyReplyDelayMin: number | null
     avgPeerReplyDelayMin: number | null
   }
+  /** 最佳发送时机建议（本地推算，对方活跃时段 + 回复速度） */
+  bestTimeHint: string
   updatedAt: number
 }
 
@@ -64,6 +66,7 @@ export function createDefaultRelationshipState(): RelationshipState {
       avgMyReplyDelayMin: null,
       avgPeerReplyDelayMin: null
     },
+    bestTimeHint: '',
     updatedAt: 0
   }
 }
@@ -85,6 +88,9 @@ export function computeRelationshipState(pool: Message[], priorStage: Relationsh
   let prev7d = 0
   const myDelays: number[] = []
   const peerDelays: number[] = []
+  // 对方"发消息所在小时"的分布（用于推断活跃时段），与对方在各小时的快速回复次数
+  const peerHourCount = new Array<number>(24).fill(0)
+  const peerHourFastReplies = new Array<number>(24).fill(0)
 
   for (let i = 0; i < pool.length; i++) {
     const m = pool[i]
@@ -97,6 +103,12 @@ export function computeRelationshipState(pool: Message[], priorStage: Relationsh
     if (age <= 7 * DAY) recent7d++
     else if (age <= 14 * DAY) prev7d++
 
+    // 对方消息的活跃小时分布
+    if (!isMine && ms > 0) {
+      const hr = new Date(ms).getHours()
+      if (hr >= 0 && hr < 24) peerHourCount[hr]++
+    }
+
     // 回复延迟：当前消息与上一条「异方」消息的时间差
     if (i > 0) {
       const prev = pool[i - 1]
@@ -105,7 +117,14 @@ export function computeRelationshipState(pool: Message[], priorStage: Relationsh
         const delayMin = (ms - toMs(Number(prev.createTime) || 0)) / 60000
         if (delayMin >= 0 && delayMin < 7 * 24 * 60) {
           if (isMine) myDelays.push(delayMin)
-          else peerDelays.push(delayMin)
+          else {
+            peerDelays.push(delayMin)
+            // 对方对我消息的快速回复(<=15min)，归到回复所在小时
+            if (delayMin <= 15 && ms > 0) {
+              const hr = new Date(ms).getHours()
+              if (hr >= 0 && hr < 24) peerHourFastReplies[hr]++
+            }
+          }
         }
       }
     }
@@ -192,8 +211,61 @@ export function computeRelationshipState(pool: Message[], priorStage: Relationsh
   }
   state.riskFlags = flags
 
+  // ── 最佳发送时机：对方活跃时段 + 回复速度 ──
+  state.bestTimeHint = computeBestTimeHint(peerHourCount, peerHourFastReplies, avgPeer)
+
   state.updatedAt = now
   return state
+}
+
+/**
+ * 推断"最适合发消息的时间段"。
+ * 优先用"对方快速回复"集中的时段；样本不足时退化用"对方活跃发言"集中的时段。
+ * 返回空字符串表示数据不足、不给建议（避免误导）。
+ */
+function computeBestTimeHint(
+  peerHourCount: number[],
+  peerHourFastReplies: number[],
+  avgPeerDelayMin: number | null
+): string {
+  const sumFast = peerHourFastReplies.reduce((a, b) => a + b, 0)
+  const sumActive = peerHourCount.reduce((a, b) => a + b, 0)
+
+  // 把 24 小时聚合到 6 个时段
+  const bands = [
+    { label: '清晨(5–9点)', lo: 5, hi: 9 },
+    { label: '上午(9–12点)', lo: 9, hi: 12 },
+    { label: '午间(12–14点)', lo: 12, hi: 14 },
+    { label: '下午(14–18点)', lo: 14, hi: 18 },
+    { label: '晚间(18–23点)', lo: 18, hi: 23 },
+    { label: '深夜(23–次日5点)', lo: 23, hi: 29 } // 23..28%24
+  ]
+  const bandScore = (arr: number[]): number[] =>
+    bands.map((b) => {
+      let s = 0
+      for (let h = b.lo; h < b.hi; h++) s += arr[h % 24] || 0
+      return s
+    })
+
+  // 优先"快速回复"分布（样本够），否则用活跃发言分布
+  const useFast = sumFast >= 5
+  const scores = useFast ? bandScore(peerHourFastReplies) : bandScore(peerHourCount)
+  const total = useFast ? sumFast : sumActive
+  if (total < 6) return '' // 样本太少，不给建议
+
+  let bestIdx = 0
+  for (let i = 1; i < scores.length; i++) if (scores[i] > scores[bestIdx]) bestIdx = i
+  if (scores[bestIdx] <= 0) return ''
+  // 该时段需有一定占比，否则分布太散不建议
+  if (scores[bestIdx] / total < 0.28) return ''
+
+  const band = bands[bestIdx].label
+  if (useFast) {
+    return `TA 通常在${band}回得最快，这个点发更容易被秒回`
+  }
+  // 活跃但未必快：给较弱的措辞
+  const speed = avgPeerDelayMin !== null && avgPeerDelayMin <= 60 ? '在线活跃' : '比较常出现'
+  return `TA ${speed}的时段多在${band}，这个点发更可能被看到`
 }
 
 /** 渲染关系状态为注入 prompt 的文本 */

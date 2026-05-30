@@ -399,3 +399,51 @@ Claude Code 给 agent 开真实文件目录 + 读写工具，让它自由维护 
 - 投机预生成（进会话即后台预生成，点击秒出）
 - 销售场景适配（把"撩妹/暧昧"策略层替换为"销售跟进/异议处理"策略包）
 - 清理 insightService 中已废弃的 generateReplySuggestions 等死代码
+
+
+---
+
+## 15. 产品化增强批次（Phase 7）—— 实施清单
+
+> 目标：在不推倒现有架构的前提下，叠加四个"截图即想转发"的高价值功能。
+> 全部复用现有模块（relationshipState / replyService / prompts / parsers / useAiReply / AiReplyBar），
+> 纯本地计算或复用同一次 AI 调用，不显著增加 token。
+
+### 7.1 对方潜台词解读（读心）✅
+- **痛点**：用户最大的痛不是"不会回"，而是"看不懂对方"。
+- **做法**：两段式生成里 `<analysis>` 本就在分析对方意图，原本被剥离丢弃。
+  改为在成品 JSON 里多输出一个 `peerRead` 字段（1-2 句、说人话），程序解析后展示。
+- **改动**：`scenarios.ts`(两套 prompt 的输出格式 + 要求) → `parsers.ts`(解析 peerRead)
+  → `replyService.ts`(回传) → `types.ts`/`useAiReply.ts`(透传) → `AiReplyBar.tsx`(读心面板) → scss。
+- **成本**：同一次调用，多几十 token。
+
+### 7.2 一键风格微调（就地改写）✅
+- **痛点**：候选已经不错，但想"再短一点 / 再撩一点 / 加个梗"，重新生成慢又费 token。
+- **做法**：新增 `refineReply(sessionId, baseText, instruction)`，用主力模型对选中那条做定向改写，
+  返回单条文本，前端就地替换。预设指令：更短 / 更走心 / 更轻松 / 更主动 / 加个梗。
+- **改动**：`prompts.ts`(REFINE_SYSTEM_PROMPT) → `replyService.ts`(refineReply) → `main.ts`(IPC)
+  → `preload.ts` → `electron.d.ts` → `useAiReply.ts`(refine) → `AiReplyBar.tsx`(微调按钮) → scss。
+- **成本**：短上下文 + 小 maxTokens，单条改写，便宜。
+
+### 7.3 最佳发送时机（本地）✅
+- **痛点**：发对时间事半功倍，约会/销售都受用。
+- **做法**：`relationshipState` 增加对对方消息的"活跃时段直方图 + 典型回复速度"统计，
+  推出一句建议（如"TA 通常 21–23 点在线且回得快，这个点发更容易被秒回"）。纯本地。
+- **改动**：`relationshipState.ts`(统计 + bestTimeHint) → `replyService.ts`(回传) → `types.ts`
+  → `AiReplyBar.tsx`(时机 chip)。
+- **成本**：零（本地计算）。
+
+### 7.4 跟进提醒（单会话，主动军师）✅
+- **痛点**：对方不回了不知道何时破冰；自己挖的坑（未回的问题/没兑现的约定）会忘。
+- **做法**：复用 `relationshipState.riskFlags` + 记忆卡 `openLoops`，在栏内做一个"提醒位"：
+  当"对方 N 天未回""有未尽事宜"时主动提示，并一键切到破冰/跟进生成。
+- **改动**：`AiReplyBar.tsx` + `useAiReply.ts`（消费已有数据，无需新后端）。
+- **成本**：零。
+
+### 7.5 错误可见性 + 首次引导（P0 体验）✅
+- 顺带补齐：AI 未配置时引导去设置；调用失败给"看得懂"的提示（不再静默/裸错误码）。
+
+### 变更记录
+| 日期 | Phase | 改动摘要 | 状态 |
+|------|-------|----------|------|
+| 2026-05-30 | Phase 7 | 潜台词解读 + 一键微调 + 最佳时机 + 跟进提醒 + 错误可见性/首次引导 | 实施中 |

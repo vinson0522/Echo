@@ -1328,6 +1328,7 @@ export interface ElectronAPI {
       success: boolean
       message: string
       candidates?: Array<{ style: string; reply: string; reasoning: string }>
+      peerRead?: string
       contextCount?: number
       relevantCount?: number
       mode?: 'reply' | 'icebreaker' | 'followup'
@@ -1337,6 +1338,7 @@ export interface ElectronAPI {
       cacheHitRate?: number
       promptTokens?: number
       completionTokens?: number
+      bestTimeHint?: string
       relationship?: {
         stage: string
         temperature: number
@@ -1346,6 +1348,7 @@ export interface ElectronAPI {
       }
     }>
     prewarmReply: (payload: { sessionId?: string; peerDisplayName?: string }) => Promise<{ success: boolean }>
+    refineReply: (payload: { sessionId?: string; baseText?: string; instruction?: string }) => Promise<{ success: boolean; reply?: string; message?: string }>
     getConversationStatus: (sessionId: string) => Promise<{
       success: boolean
       hasMessage: boolean

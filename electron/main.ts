@@ -1854,6 +1854,15 @@ function registerIpcHandlers() {
     return { success: true }
   })
 
+  // 一键风格微调：对选中的那条做定向改写（更短/更撩/加个梗等）
+  ipcMain.handle('insight:refineReply', async (_, payload: {
+    sessionId?: string
+    baseText?: string
+    instruction?: string
+  }) => {
+    return replyService.refineReply(payload || {})
+  })
+
   // 读取某会话最新对话状态（最后一条是谁发的、距今多久）
   ipcMain.handle('insight:getConversationStatus', async (_, sessionId: string) => {
     return insightService.getConversationStatus(sessionId)

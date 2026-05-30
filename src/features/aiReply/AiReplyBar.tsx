@@ -1,11 +1,12 @@
 import React, { useState, useCallback, useEffect } from 'react'
-import { Sparkles, Loader2, Copy, Check, NotebookPen, Lightbulb, ChevronDown, MessageCircle, Snowflake, Clock, Brain } from 'lucide-react'
+import { useNavigate, useLocation } from 'react-router-dom'
+import { Sparkles, Loader2, Copy, Check, NotebookPen, Lightbulb, ChevronDown, MessageCircle, Snowflake, Clock, Brain, Eye, Wand2, AlarmClock, Settings } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useChatStore } from '../../stores/chatStore'
 import { useAiReply, type LatestMessageLike } from './useAiReply'
 import { AiReplyNotesDrawer } from './AiReplyNotesDrawer'
 import { AiReplyProfileDrawer } from './AiReplyProfileDrawer'
-import { REPLY_MODE_META, type ReplyMode } from './types'
+import { REPLY_MODE_META, REFINE_PRESETS, type ReplyMode } from './types'
 import './aiReply.scss'
 
 export interface AiReplyBarProps {
@@ -30,6 +31,8 @@ const MODE_ICON: Record<ReplyMode, React.ReactNode> = {
  * - 对话状态自动跟随 store 最新消息；展示 DeepSeek 缓存命中率
  */
 export function AiReplyBar({ sessionId, peerDisplayName, active = true }: AiReplyBarProps) {
+  const navigate = useNavigate()
+  const location = useLocation()
   const lastMessage = useChatStore(
     useShallow((s): LatestMessageLike | null => {
       const list = s.messages
@@ -48,7 +51,7 @@ export function AiReplyBar({ sessionId, peerDisplayName, active = true }: AiRepl
     notes, notesLoaded, adding, addNote, deleteNote,
     card, rebuildingProfile, rebuildProfile, saveProfile, consolidateProfile,
     effectiveness, feedbackStats, analyzing, loadEffectiveness,
-    status, generating, error, result, generate, recordFeedback
+    status, generating, error, result, generate, refine, recordFeedback
   } = useAiReply(sessionId, peerDisplayName, active, lastMessage)
 
   const [activeDrawer, setActiveDrawer] = useState<'none' | 'notes' | 'profile'>('none')
@@ -56,6 +59,8 @@ export function AiReplyBar({ sessionId, peerDisplayName, active = true }: AiRepl
   const [reasoningOpen, setReasoningOpen] = useState(false)
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [adoptedIdx, setAdoptedIdx] = useState<number | null>(null)
+  const [peerReadOpen, setPeerReadOpen] = useState(false)
+  const [refining, setRefining] = useState(false)
 
   // 切换会话时收起抽屉、重置选择
   useEffect(() => {
@@ -64,6 +69,7 @@ export function AiReplyBar({ sessionId, peerDisplayName, active = true }: AiRepl
     setCopiedIdx(null)
     setAdoptedIdx(null)
     setSelectedIdx(0)
+    setPeerReadOpen(false)
   }, [sessionId])
 
   // 新结果到达时默认选第一条
@@ -72,6 +78,7 @@ export function AiReplyBar({ sessionId, peerDisplayName, active = true }: AiRepl
       setSelectedIdx(0)
       setReasoningOpen(false)
       setAdoptedIdx(null)
+      setPeerReadOpen(false)
     }
   }, [result])
 
@@ -94,9 +101,27 @@ export function AiReplyBar({ sessionId, peerDisplayName, active = true }: AiRepl
     void generate()
   }, [result, adoptedIdx, recordFeedback, generate])
 
+  // 一键风格微调：改写当前选中的候选，成功后就地替换
+  const handleRefine = useCallback(async (instruction: string) => {
+    if (refining) return
+    setRefining(true)
+    try {
+      await refine(selectedIdx, instruction)
+      setCopiedIdx(null)
+    } finally {
+      setRefining(false)
+    }
+  }, [refining, refine, selectedIdx])
+
   const toggleDrawer = useCallback((d: 'notes' | 'profile') => {
     setActiveDrawer((cur) => (cur === d ? 'none' : d))
   }, [])
+
+  // 是否为"未配置 AI"导致的错误 → 给"去设置"引导
+  const needsAiConfig = /未在设置|API 地址|API.*Key|填写.*AI|AI 模型配置/.test(error || '')
+  const openAiSettings = useCallback(() => {
+    navigate('/settings', { state: { backgroundLocation: location, initialTab: 'aiCommon' } })
+  }, [navigate, location])
 
   if (!active) return null
 
@@ -118,6 +143,18 @@ export function AiReplyBar({ sessionId, peerDisplayName, active = true }: AiRepl
       : status?.hasMessage && status.lastMessageIsMine
         ? '生成破冰 / 跟进'
         : '生成推荐回复'
+
+  // 跟进提醒：你最后发言且对方较久未回 → 主动提示破冰/跟进（仅在还没生成结果时显示，避免打架）
+  const openLoopSection = card?.sections?.find((s) => s.key === 'openLoops' && s.body.trim())
+  const showFollowupReminder =
+    !result &&
+    !generating &&
+    !!status?.hasMessage &&
+    status.lastMessageIsMine === true &&
+    /天|个月|年/.test(String(status.sinceLastText || ''))
+  const reminderText = showFollowupReminder
+    ? `${peerDisplayName} 已经 ${status?.sinceLastText} 没回你了，要不要换个轻松的由头重新搭上话？`
+    : ''
 
   return (
     <div className="airb">
@@ -170,6 +207,18 @@ export function AiReplyBar({ sessionId, peerDisplayName, active = true }: AiRepl
             </div>
           )}
 
+          {/* 对方潜台词解读（读心） */}
+          {result.peerRead && (
+            <div className="airb-peerread">
+              <button className="airb-peerread-toggle" onClick={() => setPeerReadOpen((v) => !v)}>
+                <Eye size={13} />
+                看穿 TA
+                <ChevronDown size={13} className={`airb-chevron ${peerReadOpen ? 'open' : ''}`} />
+              </button>
+              {peerReadOpen && <div className="airb-peerread-text">{result.peerRead}</div>}
+            </div>
+          )}
+
           {/* 候选风格切换 */}
           {candidates.length > 1 && (
             <div className="airb-tabs">
@@ -214,12 +263,66 @@ export function AiReplyBar({ sessionId, peerDisplayName, active = true }: AiRepl
                   {reasoningOpen && <div className="airb-reasoning-text">{current.reasoning}</div>}
                 </div>
               )}
+
+              {/* 一键风格微调 */}
+              <div className="airb-refine">
+                <span className="airb-refine-label">
+                  {refining ? <Loader2 size={12} className="spin" /> : <Wand2 size={12} />}
+                  微调
+                </span>
+                <div className="airb-refine-chips">
+                  {REFINE_PRESETS.map((p) => (
+                    <button
+                      key={p.key}
+                      className="airb-refine-chip"
+                      disabled={refining}
+                      onClick={() => handleRefine(p.instruction)}
+                      title={p.label}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 最佳发送时机 */}
+              {result.bestTimeHint && (
+                <div className="airb-besttime" title="基于历史互动的本地推算">
+                  <Clock size={12} />
+                  {result.bestTimeHint}
+                </div>
+              )}
             </>
           )}
         </div>
       )}
 
-      {error && <div className="airb-error">{error}</div>}
+      {error && (
+        <div className="airb-error">
+          <span>{error}</span>
+          {needsAiConfig && (
+            <button className="airb-error-cta" onClick={openAiSettings}>
+              <Settings size={13} />
+              去设置
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 跟进提醒（主动军师） */}
+      {reminderText && (
+        <button className="airb-reminder" onClick={handleRegenerate} title="点我生成破冰/跟进话术">
+          <AlarmClock size={14} />
+          <span className="airb-reminder-text">{reminderText}</span>
+          <span className="airb-reminder-cta">破冰 →</span>
+        </button>
+      )}
+      {!reminderText && openLoopSection && !result && !generating && (
+        <div className="airb-reminder soft" title="来自记忆卡的未尽事宜">
+          <AlarmClock size={14} />
+          <span className="airb-reminder-text">还有没了结的事：{openLoopSection.body.split(/\n|；|;/)[0].slice(0, 40)}</span>
+        </div>
+      )}
 
       {/* 操作栏 */}
       <div className="airb-actions">

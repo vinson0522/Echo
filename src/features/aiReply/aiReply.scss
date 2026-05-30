@@ -221,12 +221,33 @@
 }
 
 .airb-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 8px 14px 0;
   font-size: 12.5px;
   padding: 7px 10px;
   border-radius: 8px;
   color: #c0392b;
   background: rgba(192, 57, 43, 0.1);
+
+  span { flex: 1; overflow-wrap: anywhere; }
+
+  .airb-error-cta {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 7px;
+    border: 1px solid currentColor;
+    background: transparent;
+    color: #c0392b;
+    cursor: pointer;
+    &:hover { background: rgba(192, 57, 43, 0.12); }
+  }
 }
 
 /* ── 操作栏 ─────────────────────────────────────────── */
@@ -705,4 +726,146 @@
 @keyframes airbSpin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+/* ── 对方潜台词解读（看穿 TA） ─────────────────────────── */
+.airb-peerread {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0 0 6px;
+}
+
+.airb-peerread-toggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 4px;
+  font-size: 12px;
+  background: transparent;
+  border: none;
+  color: #8b5cf6;
+  cursor: pointer;
+  font-weight: 600;
+
+  svg:first-child { color: #8b5cf6; }
+
+  .airb-chevron {
+    transition: transform 0.15s;
+    &.open { transform: rotate(180deg); }
+  }
+
+  &:hover { opacity: 0.8; }
+}
+
+.airb-peerread-text {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  padding: 8px 10px;
+  background: rgba(139, 92, 246, 0.08);
+  border: 1px solid rgba(139, 92, 246, 0.22);
+  border-radius: 9px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  user-select: text;
+}
+
+/* ── 一键风格微调 ─────────────────────────────────────── */
+.airb-refine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+
+  .airb-refine-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+
+  .airb-refine-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .airb-refine-chip {
+    padding: 3px 10px;
+    font-size: 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.15s;
+
+    &:hover:not(:disabled) {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+    &:disabled { opacity: 0.5; cursor: default; }
+  }
+}
+
+/* ── 最佳发送时机 ─────────────────────────────────────── */
+.airb-besttime {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: #0e7490;
+  background: rgba(14, 116, 144, 0.08);
+  border: 1px solid rgba(14, 116, 144, 0.2);
+  border-radius: 8px;
+  cursor: help;
+}
+
+/* ── 跟进提醒（主动军师） ─────────────────────────────── */
+.airb-reminder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 28px);
+  margin: 8px 14px 0;
+  padding: 8px 11px;
+  font-size: 12.5px;
+  text-align: left;
+  border-radius: 9px;
+  cursor: pointer;
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  transition: background 0.15s;
+
+  svg { flex-shrink: 0; }
+
+  .airb-reminder-text {
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
+
+  .airb-reminder-cta {
+    flex-shrink: 0;
+    font-weight: 600;
+  }
+
+  &:hover { background: rgba(245, 158, 11, 0.16); }
+
+  &.soft {
+    cursor: default;
+    color: var(--text-secondary);
+    background: var(--bg-secondary);
+    border-color: var(--border-color);
+    &:hover { background: var(--bg-secondary); }
+  }
 }

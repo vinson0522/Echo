@@ -190,12 +190,14 @@ export function useAiReply(
       if (res.success && Array.isArray(res.candidates) && res.candidates.length > 0) {
         setResult({
           candidates: res.candidates,
+          peerRead: res.peerRead || '',
           mode: (res.mode as ReplyMode) || null,
           contextCount: res.contextCount || 0,
           relevantCount: res.relevantCount || 0,
           memoryUsed: Boolean(res.memoryUsed),
           cacheHitRate: Number(res.cacheHitRate) || 0,
           promptTokens: Number(res.promptTokens) || 0,
+          bestTimeHint: res.bestTimeHint || '',
           relationship: res.relationship || null
         })
         // 生成可能触发了记忆卡增量更新，刷新一下展示
@@ -214,6 +216,38 @@ export function useAiReply(
     setResult(null)
     setError('')
   }, [])
+
+  /**
+   * 一键风格微调：对指定候选做定向改写，成功后就地替换该候选的正文。
+   * 返回改写后的文本（失败返回 null）。
+   */
+  const refine = useCallback(async (candidateIdx: number, instruction: string): Promise<string | null> => {
+    if (!sessionId) return null
+    const target = result?.candidates?.[candidateIdx]
+    if (!target) return null
+    try {
+      const res = await window.electronAPI.insight.refineReply({
+        sessionId,
+        baseText: target.reply,
+        instruction
+      })
+      if (res.success && res.reply) {
+        setResult((prev) => {
+          if (!prev) return prev
+          const next = prev.candidates.map((c, i) =>
+            i === candidateIdx ? { ...c, reply: res.reply as string } : c
+          )
+          return { ...prev, candidates: next }
+        })
+        return res.reply
+      }
+      setError(res.message || '微调失败')
+      return null
+    } catch (e) {
+      setError(`微调失败：${(e as Error).message}`)
+      return null
+    }
+  }, [sessionId, result])
 
   /** 反馈采集：采纳 / 编辑 / 忽略 */
   const recordFeedback = useCallback(
@@ -290,6 +324,7 @@ export function useAiReply(
     error,
     result,
     generate,
+    refine,
     recordFeedback,
     reset
   }

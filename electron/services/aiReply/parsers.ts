@@ -56,6 +56,13 @@ export function parseCandidates(raw: string): Array<{ style: string; reply: stri
   return []
 }
 
+/** 解析"对方潜台词解读"（peerRead 字段，可选） */
+export function parsePeerRead(raw: string): string {
+  const parsed = extractJson(stripAnalysis(raw))
+  if (parsed && typeof parsed.peerRead === 'string') return cleanText(parsed.peerRead)
+  return ''
+}
+
 /** 解析 critic 自评结果 */
 export function parseCriticResult(raw: string): {
   scores: Array<{ natural: number; tone: number; like_me: number; effect: number }>

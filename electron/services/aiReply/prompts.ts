@@ -65,3 +65,8 @@ export const CRITIC_SYSTEM_PROMPT = `你是挑剔的微信聊天回复审稿人�
 
 严格只输出一个 JSON 对象（不要解释、不要 Markdown）：
 {"scores":[{"natural":4.5,"tone":4,"like_me":4,"effect":3.5}, ...],"best":0,"polished":"润色后的最佳回复正文"}`
+
+/** 一键风格微调的 system prompt（就地改写选中的那条，不重新生成多候选） */
+export const REFINE_SYSTEM_PROMPT = `你是「我」的私聊文案改写助手。我会给你一条我准备发给对方的消息、当时的聊天背景、以及一个改写要求。
+请按要求改写这条消息，**只动这一条**，保持是"我"会说的口吻，自然像真人随手发的，不要油腻、不要书面腔、不要堆表情或感叹号。
+只输出改写后的消息正文本身，不要任何解释、不要引号、不要 Markdown、不要多条。`
