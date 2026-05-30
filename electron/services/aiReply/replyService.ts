@@ -34,6 +34,14 @@ import {
 } from './relationshipState'
 import { analyzeEffectiveness, renderEffectivenessForPrompt } from './effectivenessAnalysis'
 import { getScenario } from './scenarios'
+import { libraryService } from './libraryService'
+import {
+  REVIEW_SYSTEM_PROMPT,
+  buildReviewUserPrompt,
+  buildLocalFallbackReport,
+  parseReviewReport,
+  type ReviewReport
+} from './reviewReport'
 
 export type ReplyMode = 'reply' | 'icebreaker' | 'followup'
 
@@ -285,6 +293,19 @@ class ReplyService {
     const notes = this.getContactNotes(sessionId)
     const noteText = notes.map((n, i) => `${i + 1}. ${n}`).join('\n')
 
+    // 5.5 销售场景：按对方最新一句召回最相关的"异议应对"（本地匹配，零成本）
+    let objectionText = ''
+    if (String(this.config.get('aiReplyScenario') || 'dating') === 'sales' && lastPeerText) {
+      try {
+        const matched = libraryService.matchObjections(lastPeerText, 2)
+        if (matched.length > 0) {
+          objectionText = matched.map((o) => `- 当客户说「${o.objection}」时，可参考：${o.response}`).join('\n')
+        }
+      } catch {
+        /* 异议库匹配失败不影响生成 */
+      }
+    }
+
     // 6. 组装缓存友好 prompt：稳定前缀（记忆/关系/相关历史/最近记录）+ 变动后缀（场景/最新话/备注/策略）
     const strategyText = buildStrategyGuidance(relationship, mode)
     let userPrompt = ''
@@ -299,6 +320,9 @@ class ReplyService {
     if (mode === 'reply' && lastPeerText) userPrompt += `对方最后说的是：「${lastPeerText}」\n`
     if (noteText) {
       userPrompt += `\n关于对方我还知道这些（私下整理，别直接复述，只用来把握分寸和找钩子）：\n${noteText}\n`
+    }
+    if (objectionText) {
+      userPrompt += `\n我积累的异议应对参考（仅供参考，结合当前语境灵活运用，别生硬套用）：\n${objectionText}\n`
     }
     if (strategyText) userPrompt += `\n${strategyText}\n`
     userPrompt += `\n请先 <analysis> 推理局势，再给我 3 条走向不同的候选（稳妥/幽默/进攻），按指定 JSON 返回。`
@@ -618,6 +642,69 @@ class ReplyService {
       }
     } catch (e) {
       return { success: false, effectiveSamples: [], ineffectiveSamples: [], stats: { analyzed: 0, ignoredRate: 0, avgPeerDelayMin: null }, error: String(e) }
+    }
+  }
+
+  /**
+   * 生成聊天复盘报告（Phase 8）：结合关系状态 + 成效 + 记忆卡 + 最近片段，
+   * 用主力模型润色成可读复盘；AI 不可用或失败时回退纯本地拼装。
+   */
+  async generateReviewReport(sessionId: string, peerDisplayName?: string): Promise<{
+    success: boolean
+    report?: ReviewReport
+    aiUsed?: boolean
+    error?: string
+  }> {
+    const id = String(sessionId || '').trim()
+    if (!id) return { success: false, error: '缺少会话标识' }
+    try {
+      const conn = await chatService.connect()
+      if (!conn.success) return { success: false, error: conn.error || '数据库连接失败' }
+      const r = await chatService.getLatestMessages(id, RETRIEVAL_POOL_SIZE)
+      const pool: Message[] = r.success && Array.isArray(r.messages) ? r.messages : []
+      if (pool.length < 4) return { success: false, error: '聊天记录太少，暂时无法生成复盘' }
+
+      const name = await this.resolveDisplayName(id, peerDisplayName)
+      const card = memoryService.getCard(id)
+      const relationship = computeRelationshipState(pool, (card.relationshipStage || '未知') as RelationshipStage)
+      const effectiveness = analyzeEffectiveness(pool)
+      const voiceResolver = (m: Message): string | undefined => {
+        if (m.localType !== 34) return undefined
+        try {
+          return chatService.getCachedTranscript(id, String(m.localId), Number(m.createTime) || undefined)
+        } catch {
+          return undefined
+        }
+      }
+      const recentTranscript = buildTranscript(pool.slice(-40), name, false, voiceResolver)
+
+      const input = { peerDisplayName: name, relationship, effectiveness, card, recentTranscript }
+      const fallback = buildLocalFallbackReport(input)
+
+      const ai = this.getAiConfig()
+      if (!ai.apiBaseUrl || !ai.apiKey) {
+        // 没配 AI：直接给本地兜底复盘（仍然有价值）
+        return { success: true, report: fallback, aiUsed: false }
+      }
+
+      try {
+        const { content } = await callAi({
+          ...ai,
+          messages: [
+            { role: 'system', content: REVIEW_SYSTEM_PROMPT },
+            { role: 'user', content: buildReviewUserPrompt(input) }
+          ],
+          timeoutMs: 60_000,
+          maxTokens: Math.min(ai.maxTokens, 900),
+          temperature: 0.6
+        })
+        const report = parseReviewReport(content, fallback)
+        return { success: true, report, aiUsed: true }
+      } catch {
+        return { success: true, report: fallback, aiUsed: false }
+      }
+    } catch (e) {
+      return { success: false, error: String(e) }
     }
   }
 }

@@ -35,6 +35,8 @@ import { insightRecordService } from './services/insightRecordService'
 import { replyService } from './services/aiReply/replyService'
 import { memoryService } from './services/aiReply/memoryService'
 import { feedbackService } from './services/aiReply/feedbackService'
+import { radarService } from './services/aiReply/radarService'
+import { libraryService } from './services/aiReply/libraryService'
 import { renderMemoryCardSummary, isMemoryCardEmpty } from './services/aiReply/memoryCard'
 import { getScenario, SCENARIO_LIST } from './services/aiReply/scenarios'
 import { normalizeWeiboCookieInput, weiboService } from './services/social/weiboService'
@@ -1942,6 +1944,38 @@ function registerIpcHandlers() {
   // 成效看板：独立分析（不生成回复）
   ipcMain.handle('insight:analyzeEffectiveness', async (_, sessionId: string) => {
     return replyService.analyzeContactEffectiveness(sessionId)
+  })
+
+  // 聊天复盘报告（Phase 8）
+  ipcMain.handle('insight:reviewReport', async (_, payload: { sessionId: string; peerDisplayName?: string }) => {
+    return replyService.generateReviewReport(payload?.sessionId, payload?.peerDisplayName)
+  })
+
+  // 关系健康度雷达（Phase 8 护城河）：批量扫描联系人
+  ipcMain.handle('insight:radarScan', async (_, opts?: { force?: boolean; maxContacts?: number }) => {
+    return radarService.scan(opts || {})
+  })
+
+  // 话术收藏夹（草稿箱）
+  ipcMain.handle('insight:listSnippets', async () => {
+    return { success: true, snippets: libraryService.listSnippets() }
+  })
+  ipcMain.handle('insight:addSnippet', async (_, payload: { text: string; tag?: string; scenario?: string }) => {
+    return libraryService.addSnippet(payload?.text, { tag: payload?.tag, scenario: payload?.scenario })
+  })
+  ipcMain.handle('insight:deleteSnippet', async (_, id: string) => {
+    return libraryService.deleteSnippet(id)
+  })
+
+  // 销售异议库
+  ipcMain.handle('insight:listObjections', async () => {
+    return { success: true, objections: libraryService.listObjections() }
+  })
+  ipcMain.handle('insight:addObjection', async (_, payload: { objection: string; response: string }) => {
+    return libraryService.addObjection(payload?.objection, payload?.response)
+  })
+  ipcMain.handle('insight:deleteObjection', async (_, id: string) => {
+    return libraryService.deleteObjection(id)
   })
 
   // 读取某联系人的备注条目列表（知识库）

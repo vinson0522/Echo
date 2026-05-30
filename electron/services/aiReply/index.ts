@@ -13,6 +13,9 @@
  */
 export { replyService, type GenerateReplyResult, type ReplyMode, type ReplyCandidate } from './replyService'
 export { memoryService, type AiModelConfig } from './memoryService'
+export { radarService, type RadarContact, type RadarResult, type RadarAlertKind } from './radarService'
+export { libraryService, type ReplySnippet, type SalesObjection } from './libraryService'
+export { type ReviewReport } from './reviewReport'
 export {
   type MemoryCard,
   type MemorySectionKey,

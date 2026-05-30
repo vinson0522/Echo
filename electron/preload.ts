@@ -616,6 +616,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('insight:recordFeedback', payload),
     getFeedbackStats: (sessionId: string) => ipcRenderer.invoke('insight:getFeedbackStats', sessionId),
     analyzeEffectiveness: (sessionId: string) => ipcRenderer.invoke('insight:analyzeEffectiveness', sessionId),
+    reviewReport: (payload: { sessionId: string; peerDisplayName?: string }) =>
+      ipcRenderer.invoke('insight:reviewReport', payload),
+    radarScan: (opts?: { force?: boolean; maxContacts?: number }) =>
+      ipcRenderer.invoke('insight:radarScan', opts),
+    listSnippets: () => ipcRenderer.invoke('insight:listSnippets'),
+    addSnippet: (payload: { text: string; tag?: string; scenario?: string }) =>
+      ipcRenderer.invoke('insight:addSnippet', payload),
+    deleteSnippet: (id: string) => ipcRenderer.invoke('insight:deleteSnippet', id),
+    listObjections: () => ipcRenderer.invoke('insight:listObjections'),
+    addObjection: (payload: { objection: string; response: string }) =>
+      ipcRenderer.invoke('insight:addObjection', payload),
+    deleteObjection: (id: string) => ipcRenderer.invoke('insight:deleteObjection', id),
     getScenario: () => ipcRenderer.invoke('insight:getScenario'),
     setScenario: (scenario: string) => ipcRenderer.invoke('insight:setScenario', scenario),
     getContactNotes: (sessionId: string) => ipcRenderer.invoke('insight:getContactNotes', sessionId),

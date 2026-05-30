@@ -1,11 +1,14 @@
 import React, { useState, useCallback, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Sparkles, Loader2, Copy, Check, NotebookPen, Lightbulb, ChevronDown, MessageCircle, Snowflake, Clock, Brain, Eye, Wand2, AlarmClock, Settings } from 'lucide-react'
+import { Sparkles, Loader2, Copy, Check, NotebookPen, Lightbulb, ChevronDown, MessageCircle, Snowflake, Clock, Brain, Eye, Wand2, AlarmClock, Settings, Radar, Star, BookMarked, FileText } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useChatStore } from '../../stores/chatStore'
 import { useAiReply, type LatestMessageLike } from './useAiReply'
 import { AiReplyNotesDrawer } from './AiReplyNotesDrawer'
 import { AiReplyProfileDrawer } from './AiReplyProfileDrawer'
+import { AiReplyRadarPanel } from './AiReplyRadarPanel'
+import { AiReplyLibraryPanel } from './AiReplyLibraryPanel'
+import { AiReplyReviewModal } from './AiReplyReviewModal'
 import { REPLY_MODE_META, REFINE_PRESETS, type ReplyMode } from './types'
 import './aiReply.scss'
 
@@ -51,7 +54,7 @@ export function AiReplyBar({ sessionId, peerDisplayName, active = true }: AiRepl
     notes, notesLoaded, adding, addNote, deleteNote,
     card, rebuildingProfile, rebuildProfile, saveProfile, consolidateProfile,
     effectiveness, feedbackStats, analyzing, loadEffectiveness,
-    status, generating, error, result, generate, refine, recordFeedback
+    status, generating, error, result, generate, refine, saveSnippet, recordFeedback
   } = useAiReply(sessionId, peerDisplayName, active, lastMessage)
 
   const [activeDrawer, setActiveDrawer] = useState<'none' | 'notes' | 'profile'>('none')
@@ -61,6 +64,22 @@ export function AiReplyBar({ sessionId, peerDisplayName, active = true }: AiRepl
   const [adoptedIdx, setAdoptedIdx] = useState<number | null>(null)
   const [peerReadOpen, setPeerReadOpen] = useState(false)
   const [refining, setRefining] = useState(false)
+  const [radarOpen, setRadarOpen] = useState(false)
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [savedIdx, setSavedIdx] = useState<number | null>(null)
+  const [scenario, setScenario] = useState<string>('dating')
+
+  const setCurrentSession = useChatStore((s) => s.setCurrentSession)
+
+  // 读取当前场景（决定话术库默认 tab、是否展示异议库）
+  useEffect(() => {
+    let alive = true
+    window.electronAPI.insight.getScenario().then((r) => {
+      if (alive && r?.success) setScenario(r.scenario || 'dating')
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [])
 
   // 切换会话时收起抽屉、重置选择
   useEffect(() => {
@@ -112,6 +131,23 @@ export function AiReplyBar({ sessionId, peerDisplayName, active = true }: AiRepl
       setRefining(false)
     }
   }, [refining, refine, selectedIdx])
+
+  // 收藏当前选中候选到话术收藏夹
+  const handleSaveSnippet = useCallback(async (text: string, idx: number) => {
+    const ok = await saveSnippet(text)
+    if (ok) {
+      setSavedIdx(idx)
+      setTimeout(() => setSavedIdx((cur) => (cur === idx ? null : cur)), 1500)
+    }
+  }, [saveSnippet])
+
+  // 雷达面板点击联系人 → 切换到该会话
+  const handleRadarJump = useCallback((targetSessionId: string) => {
+    setRadarOpen(false)
+    if (targetSessionId && targetSessionId !== sessionId) {
+      setCurrentSession(targetSessionId)
+    }
+  }, [sessionId, setCurrentSession])
 
   const toggleDrawer = useCallback((d: 'notes' | 'profile') => {
     setActiveDrawer((cur) => (cur === d ? 'none' : d))
@@ -182,6 +218,22 @@ export function AiReplyBar({ sessionId, peerDisplayName, active = true }: AiRepl
         analyzing={analyzing}
         onLoadEffectiveness={loadEffectiveness}
       />
+      <AiReplyRadarPanel
+        open={radarOpen}
+        onClose={() => setRadarOpen(false)}
+        onJump={handleRadarJump}
+      />
+      <AiReplyLibraryPanel
+        open={libraryOpen}
+        onClose={() => setLibraryOpen(false)}
+        isSales={scenario === 'sales'}
+      />
+      <AiReplyReviewModal
+        open={reviewOpen}
+        onClose={() => setReviewOpen(false)}
+        sessionId={sessionId}
+        peerDisplayName={peerDisplayName}
+      />
 
       {/* 生成结果区 */}
       {result && candidates.length > 0 && (
@@ -250,6 +302,13 @@ export function AiReplyBar({ sessionId, peerDisplayName, active = true }: AiRepl
                   <span className="airb-copy-ind">
                     {copiedIdx === selectedIdx ? <Check size={14} /> : <Copy size={14} />}
                   </span>
+                </button>
+                <button
+                  className={`airb-star ${savedIdx === selectedIdx ? 'saved' : ''}`}
+                  onClick={() => handleSaveSnippet(current.reply, selectedIdx)}
+                  title="收藏到话术库"
+                >
+                  <Star size={15} />
                 </button>
               </div>
 
@@ -326,6 +385,27 @@ export function AiReplyBar({ sessionId, peerDisplayName, active = true }: AiRepl
 
       {/* 操作栏 */}
       <div className="airb-actions">
+        <button
+          className="airb-icon-btn"
+          onClick={() => setRadarOpen(true)}
+          title="关系雷达：谁最该被你处理"
+        >
+          <Radar size={16} />
+        </button>
+        <button
+          className="airb-icon-btn"
+          onClick={() => setLibraryOpen(true)}
+          title="话术库 / 销售异议库"
+        >
+          <BookMarked size={16} />
+        </button>
+        <button
+          className="airb-icon-btn"
+          onClick={() => setReviewOpen(true)}
+          title="生成关系复盘报告"
+        >
+          <FileText size={16} />
+        </button>
         <button
           className={`airb-icon-btn ${activeDrawer === 'notes' ? 'active' : ''}`}
           onClick={() => toggleDrawer('notes')}

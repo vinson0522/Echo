@@ -249,6 +249,18 @@ export function useAiReply(
     }
   }, [sessionId, result])
 
+  /** 收藏一条话术到收藏夹（全局复用） */
+  const saveSnippet = useCallback(async (text: string): Promise<boolean> => {
+    const t = String(text || '').trim()
+    if (!t) return false
+    try {
+      const res = await window.electronAPI.insight.addSnippet({ text: t })
+      return Boolean(res?.success)
+    } catch {
+      return false
+    }
+  }, [])
+
   /** 反馈采集：采纳 / 编辑 / 忽略 */
   const recordFeedback = useCallback(
     (action: 'adopt' | 'edit' | 'ignore', payload?: { style?: string; original?: string; edited?: string }) => {
@@ -325,6 +337,7 @@ export function useAiReply(
     result,
     generate,
     refine,
+    saveSnippet,
     recordFeedback,
     reset
   }

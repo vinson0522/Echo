@@ -187,6 +187,15 @@ interface ConfigSchema {
   aiReplyCriticEnabled: boolean
   /** AI 推荐回复场景包：dating（情感，默认）/ sales（销售） */
   aiReplyScenario: string
+  /**
+   * 话术收藏夹（草稿箱）：用户收藏的好用回复，沉淀成可复用话术库。
+   * 全局共享（不分联系人），可标场景标签。
+   */
+  replySnippets: Array<{ id: string; text: string; tag?: string; scenario?: string; createdAt: number }>
+  /**
+   * 销售异议库：常见异议 → 应对话术。供销售场景快速调取。
+   */
+  salesObjections: Array<{ id: string; objection: string; response: string; createdAt: number }>
 }
 
 // 需要 safeStorage 加密的字段（普通模式）
@@ -317,7 +326,9 @@ export class ConfigService {
       aiReplyAutoTranscribeLimit: 8,
       aiReplyAuxModel: '',
       aiReplyCriticEnabled: true,
-      aiReplyScenario: 'dating'
+      aiReplyScenario: 'dating',
+      replySnippets: [],
+      salesObjections: []
     }
 
     const storeOptions: any = {

@@ -1387,6 +1387,44 @@ export interface ElectronAPI {
       relationship?: { stage: string; temperature: number; momentum: string; lastInitiator: string; riskFlags: string[] }
       error?: string
     }>
+    reviewReport: (payload: { sessionId: string; peerDisplayName?: string }) => Promise<{
+      success: boolean
+      report?: {
+        headline: string
+        statusLine: string
+        topics: string[]
+        whatWorks: string[]
+        whatFails: string[]
+        risks: string[]
+        nextSteps: string[]
+      }
+      aiUsed?: boolean
+      error?: string
+    }>
+    radarScan: (opts?: { force?: boolean; maxContacts?: number }) => Promise<{
+      success: boolean
+      contacts: Array<{
+        sessionId: string
+        displayName: string
+        health: number
+        stage: string
+        temperature: number
+        momentum: string
+        sinceLastMs: number
+        lastMessageIsMine: boolean
+        alert: 'awaiting_me' | 'cooling' | 'ghosted' | 'open_loop' | 'imbalance' | 'healthy'
+        hint: string
+        priority: number
+      }>
+      scannedAt: number
+      error?: string
+    }>
+    listSnippets: () => Promise<{ success: boolean; snippets: Array<{ id: string; text: string; tag?: string; scenario?: string; createdAt: number }> }>
+    addSnippet: (payload: { text: string; tag?: string; scenario?: string }) => Promise<{ success: boolean; snippets: Array<{ id: string; text: string; tag?: string; scenario?: string; createdAt: number }> }>
+    deleteSnippet: (id: string) => Promise<{ success: boolean; snippets: Array<{ id: string; text: string; tag?: string; scenario?: string; createdAt: number }> }>
+    listObjections: () => Promise<{ success: boolean; objections: Array<{ id: string; objection: string; response: string; createdAt: number }> }>
+    addObjection: (payload: { objection: string; response: string }) => Promise<{ success: boolean; objections: Array<{ id: string; objection: string; response: string; createdAt: number }> }>
+    deleteObjection: (id: string) => Promise<{ success: boolean; objections: Array<{ id: string; objection: string; response: string; createdAt: number }> }>
     getScenario: () => Promise<{ success: boolean; scenario: string; list: Array<{ key: string; label: string }> }>
     setScenario: (scenario: string) => Promise<{ success: boolean; error?: string }>
     getContactNotes: (sessionId: string) => Promise<{ success: boolean; notes: Array<{ id: string; text: string; createdAt: number }> }>
